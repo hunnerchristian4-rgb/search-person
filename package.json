@@ -1,0 +1,60 @@
+{
+  "name": "search-person",
+  "version": "0.1.0",
+  "description": "Search a person's name across 11 public archives by default (18 selectable via source selection) and save a scored Markdown/PDF/HTML public-records report. Built on public-records-mcp.",
+  "type": "commonjs",
+  "main": "./sources.js",
+  "exports": {
+    ".": "./sources.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "search-person": "bin/search-person.js"
+  },
+  "files": [
+    "search-person.sh",
+    "sources.js",
+    "format-report.js",
+    "pdf-report.js",
+    "sample",
+    "README.md",
+    "LICENSE",
+    "bin",
+    "demo.svg",
+    ".env.example",
+    "GOOD-FIRST-ISSUES.md",
+    "TOPICS.md"
+  ],
+  "scripts": {
+    "test": "node test-sources.js",
+    "list-sources": "node sources.js list",
+    "start": "node bin/search-person.js"
+  },
+  "keywords": [
+    "public-records",
+    "genealogy",
+    "family-history",
+    "archives",
+    "library-of-congress",
+    "nara",
+    "chronicling-america",
+    "mcp",
+    "cli"
+  ],
+  "author": "Hunter Christian Smith",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hunnerchristian4-rgb/search-person.git"
+  },
+  "homepage": "https://github.com/hunnerchristian4-rgb/search-person#readme",
+  "bugs": {
+    "url": "https://github.com/hunnerchristian4-rgb/search-person/issues"
+  },
+  "dependencies": {
+    "public-records-mcp": "^0.1.0"
+  }
+}

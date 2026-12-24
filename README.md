@@ -1,6 +1,39 @@
 # search-person
 
-Search a person's name across public historical archives in one command.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
+[![Tests](https://img.shields.io/badge/tests-assertions%20passing-brightgreen.svg)](test-sources.js)
+[![GitHub stars](https://img.shields.io/github/stars/hunnerchristian4-rgb/search-person?style=social)](https://github.com/hunnerchristian4-rgb/search-person/stargazers)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](GOOD-FIRST-ISSUES.md)
+[![Sources: 11 default / 18 selectable](https://img.shields.io/badge/sources-11%20default%20%2F%2018%20selectable-blue.svg)](#selecting-sources)
+
+![Animated terminal demo: npx search-person "Frederick Douglass" producing a ranked report](demo.svg)
+
+**One command searches a name across 11 public archives by default — or any selection of all 18 — and saves a scored Markdown, PDF, and HTML report.**
+
+```text
+$ ./search-person.sh --preset genealogy "Frederick Douglass"
+PUBLIC RECORDS REPORT — "Frederick Douglass"
+Strongest matches: exact-name titles across all sources, ranked and linked
+Library of Congress — showing 5 of … · DPLA — showing 5 of … · NARA — …
+Saved: reports/frederick-douglass-<date>.md (+ .pdf, .html)
+```
+
+Sample report (illustrative data): [`sample/sample-report.html`](sample/sample-report.html)
+
+## Install
+
+```sh
+npx search-person "Frederick Douglass"   # once published to npm — not live yet
+# today, from a clone (public-records-mcp is its only dependency, itself zero-dependency):
+git clone https://github.com/hunnerchristian4-rgb/public-records-mcp ~/OSS/public-records-mcp
+git clone https://github.com/hunnerchristian4-rgb/search-person ~/OSS/search-person && cd ~/OSS/search-person && cp .env.example .env
+./search-person.sh "Frederick Douglass"   # or: node bin/search-person.js "Frederick Douglass"
+```
+
+Node.js ≥ 18 only. The npm package declares `public-records-mcp` as a
+dependency, so `npx` pulls both — no separate checkout once published.
+
 Built on [public-records-mcp](https://github.com/hunnerchristian4-rgb/public-records-mcp),
 which exposes eighteen public-records sources as MCP tools. **You choose
 which sources to pull from** — run `./search-person.sh --list-sources` for
@@ -62,12 +95,24 @@ be searched, and a summary verdict. Formatting is done by
 `format-report.js` — deterministic templates only, 0% AI. Set `TOP=N`
 to change how many results are shown per source (default 5).
 
+
+## Why not just search each archive yourself?
+
+|  | Manual API / website wrangling | search-person |
+| --- | --- | --- |
+| One name, every archive | 11+ search UIs or API docs, 11 query syntaxes, 11 result formats | One command; sources run independently, failures are reported per-source |
+| Triage | Scroll hundreds of same-name hits, guess which matter | Deterministic Strong / Possible / Loose labels; top-25 Strong matches up front |
+| Duplicates | The same record in LOC, DPLA and IA looks like three records | Cross-source dedupe notes ("also in …"), duplicate URLs removed |
+| Citations | Copy-paste titles and links into your notes | HTML/PDF/Markdown report, every result numbered and linked to its primary source |
+| Missing keys | A dead key kills your script mid-run | That source is skipped with a plain-English note; the rest still run |
+| Cost | Paid people-search sites, or hours of clicking | $0 — free public archives, free keys, MIT |
+
 ## Requirements
 
-- Node.js ≥ 18
-- A checkout of
-  [public-records-mcp](https://github.com/hunnerchristian4-rgb/public-records-mcp)
-  (zero dependencies — no `npm install` needed)
+- Node.js ≥ 18 (and `bash` — on Windows use WSL or Git Bash)
+- Via npm/npx, [public-records-mcp](https://github.com/hunnerchristian4-rgb/public-records-mcp)
+  is pulled in automatically as a dependency — no separate checkout.
+  From a clone, keep a checkout of it next to this repo (or set `MCP_BIN`).
 
 ```sh
 git clone https://github.com/hunnerchristian4-rgb/public-records-mcp ~/OSS/public-records-mcp
@@ -150,6 +195,10 @@ archives — newspapers, catalogs, court opinions, museum collections.
   `MCP_BIN` to your checkout's `bin/public-records-mcp.js`.
 - **Library of Congress timeouts** — loc.gov is occasionally slow; re-run,
   or lower `LIMIT`. Other sources are unaffected.
+
+## Topics
+
+`public-records` `genealogy` `family-history` `archives` `library-of-congress` `nara` `chronicling-america` `mcp` `cli` `historical-research` `zero-dependency`
 
 ## License
 
