@@ -139,48 +139,99 @@ function main(input) {
 
   if (format === "html") {
     const strong = sections.reduce((n, s) => n + (s.counts?.strong || 0), 0);
-    const cards = [
+    const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+    const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const matchWord = (r) => r.score === 3 ? "Strong" : r.score === 2 ? "Possible" : "Loose";
+    const ledger = [
       ["Sources searched", `${data.searched} of ${TOOLS.length}`],
-      ["Total matching records", fmtNum(data.grandTotal)],
+      ["Matching records", fmtNum(data.grandTotal)],
       ["Strong matches", fmtNum(strong)],
-      ["Cross-source duplicates", fmtNum(data.crossDupes)],
-    ].map(([k, v]) => `<div class="card"><div class="num">${escHtml(v)}</div><div class="lbl">${escHtml(k)}</div></div>`).join("");
-    const badge = (r) => `<span class="badge s${r.score}">${escHtml(r.match)}</span>`;
+      ["Also in another source", fmtNum(data.crossDupes)],
+    ].map(([k, v]) => `<div class="entry"><dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd></div>`).join("");
+    const index = sections.map(sec => {
+      const n = sec.error ? "not searched" : `${fmtNum(sec.total || 0)} records`;
+      return `<li><a href="#${slug(sec.label)}">${escHtml(sec.label)}</a><span class="dots"></span><span class="idx-n">${escHtml(n)}</span></li>`;
+    }).join("");
     const secs = sections.map(sec => {
       let body = "";
       if (sec.error) body = `<p class="err">${escHtml(sec.error)}</p>`;
-      else if (!sec.total) body = `<p>No matching records found.</p>`;
+      else if (!sec.total) body = `<p class="none">No matching records found.</p>`;
       else {
-        body = `<p class="meta">Showing ${fmtNum(sec.results.length)} of ${fmtNum(sec.total)} total` +
-          (sec.counts ? ` · ${sec.counts.strong} strong / ${sec.counts.possible} possible / ${sec.counts.loose} loose in fetched` : "") +
-          (sec.filtered ? ` · ${sec.filtered} filtered by --exact` : "") + `</p>`;
-        if (sec.total > sec.fetched) body += `<p class="note">Archive reports ${fmtNum(sec.total)} total; fetched ${fmtNum(sec.fetched)} (per-source cap). Use --all for up to 100, or refine the query.</p>`;
-        body += "<ol>" + sec.results.map(r =>
-          `<li>${r.image ? `<img class="thumb" src="${escHtml(r.image)}" alt="" loading="lazy" onerror="this.remove()">` : ""}` +
-          `${r.url ? `<a href="${escHtml(r.url)}">${escHtml(r.title)}</a>` : escHtml(r.title)}${r.date ? ` <span class="date">(${escHtml(r.date)})</span>` : ""} ${badge(r)}` +
-          `${r.alsoIn ? ` <span class="also">also in ${escHtml(r.alsoIn.split(" (")[0])}</span>` : ""}</li>`).join("") + "</ol>";
+        body = `<p class="meta">Showing ${fmtNum(sec.results.length)} of ${fmtNum(sec.total)}` +
+          (sec.counts ? ` &middot; ${sec.counts.strong} strong, ${sec.counts.possible} possible, ${sec.counts.loose} loose` : "") +
+          (sec.filtered ? ` &middot; ${sec.filtered} filtered by --exact` : "") + `</p>`;
+        if (sec.total > sec.fetched) body += `<p class="note">The archive reports ${fmtNum(sec.total)} in total; ${fmtNum(sec.fetched)} were fetched (per-source cap). Run with --all for up to 100, or refine the query.</p>`;
+        body += `<div class="rows" role="table" aria-label="${escHtml(sec.label)} results">` + sec.results.map((r, i) =>
+          `<div class="row s${r.score}" role="row">` +
+          `<span class="no">${i + 1}</span>` +
+          `<span class="main">${r.url ? `<a href="${escHtml(r.url)}">${escHtml(r.title)}</a>` : escHtml(r.title)}` +
+          `${r.url ? `<span class="host">${escHtml(host(r.url))}</span>` : ""}` +
+          `${r.alsoIn ? `<span class="also">also in ${escHtml(r.alsoIn.split(" (")[0])}</span>` : ""}</span>` +
+          `${r.image ? `<img class="thumb" src="${escHtml(r.image)}" alt="" loading="lazy" onerror="this.remove()">` : `<span class="thumb-empty"></span>`}` +
+          `<span class="date">${r.date ? escHtml(r.date) : ""}</span>` +
+          `<span class="match" title="${escHtml(r.match)}">${matchWord(r)}</span></div>`).join("") + `</div>`;
       }
-      return `<section><h2>${escHtml(sec.label)}</h2>${body}</section>`;
+      return `<section id="${slug(sec.label)}"><h2>${escHtml(sec.label)}</h2>${body}</section>`;
     }).join("\n");
     console.log(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Public Records Report: ${escHtml(QUERY)}</title><style>
-body{font-family:Georgia,serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#1d2242;background:#f7f9fe;line-height:1.5}
-h1{font-size:1.6rem}h2{border-bottom:2px solid #ffe04a;padding-bottom:.2rem;margin-top:2rem}
-.cards{display:flex;gap:1rem;flex-wrap:wrap}.card{background:#fff;border:1px solid #d6e0f3;border-radius:8px;padding:1rem;min-width:150px}
-.num{font-size:1.5rem;font-weight:bold}.lbl{color:#555;font-size:.85rem}
-.badge{font-size:.72rem;padding:.1rem .45rem;border-radius:999px;font-family:sans-serif;vertical-align:middle}
-.s3{background:#1a7f37;color:#fff}.s2{background:#ffe04a;color:#1d2242}.s1{background:#e5e7eb;color:#555}
-.thumb{height:56px;width:auto;vertical-align:middle;margin-right:.6rem;border-radius:4px}
-.err{color:#b42318}.note,.meta{color:#555}.also{color:#666;font-style:italic;font-size:.85rem}
-li{margin:.45rem 0}a{color:#175cd3}footer{margin-top:3rem;color:#666;font-size:.85rem}
-</style></head><body>
-<h1>Public Records Report: &ldquo;${escHtml(QUERY)}&rdquo;</h1>
-<p>${escHtml(date)} · Historical public archives, name-only search${EXACT ? " · exact (strong) matches only" : ""}</p>
-<div class="cards">${cards}</div>
+:root{--paper:#fdfdfa;--ink:#1a1917;--muted:#6b675f;--faint:#9a958a;--rule:#ddd8cc;--rule-dark:#1a1917;--link:#1a1917;--red:#9c2b1f}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:920px;margin:0 auto;padding:3.5rem 1.5rem 4rem}
+header{border-bottom:3px double var(--rule-dark);padding-bottom:1.4rem}
+.kicker{font-size:.82rem;color:var(--muted);margin:0 0 .6rem}
+h1{font-family:Charter,"Bitstream Charter",Georgia,serif;font-size:2.35rem;line-height:1.12;font-weight:600;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1 .q{font-style:italic}
+.meta-line{margin:.9rem 0 0;color:var(--muted);font-size:.92rem}
+dl.ledger{display:grid;grid-template-columns:repeat(4,1fr);margin:0;border-bottom:1px solid var(--rule)}
+.entry{padding:1rem 1rem 1rem 0}
+.entry+.entry{border-left:1px solid var(--rule);padding-left:1rem}
+dt{font-size:.8rem;color:var(--muted);margin:0}
+dd{margin:.15rem 0 0;font-family:Charter,Georgia,serif;font-size:1.55rem;font-variant-numeric:tabular-nums}
+nav.index{padding:1.3rem 0 .4rem;border-bottom:1px solid var(--rule)}
+nav.index h2,section>h2{font-family:Charter,Georgia,serif;font-weight:600}
+nav.index h2{font-size:1.05rem;margin:0 0 .6rem}
+nav.index ol{list-style:none;margin:0;padding:0;columns:2;column-gap:3rem}
+nav.index li{display:flex;align-items:baseline;gap:.5rem;padding:.22rem 0;break-inside:avoid;font-size:.93rem}
+nav.index a{color:var(--ink);text-decoration:none}
+nav.index a:hover{text-decoration:underline;text-underline-offset:3px}
+.dots{flex:1;border-bottom:1px dotted var(--faint);transform:translateY(-3px)}
+.idx-n{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+section{margin-top:2.6rem}
+section>h2{font-size:1.35rem;margin:0;padding-bottom:.45rem;border-bottom:2px solid var(--rule-dark)}
+.meta{color:var(--muted);font-size:.9rem;margin:.7rem 0 .2rem;font-variant-numeric:tabular-nums}
+.note{color:var(--muted);font-size:.9rem;margin:.2rem 0 .6rem;max-width:65ch}
+.err{color:var(--red);margin:.8rem 0}
+.none{color:var(--muted);font-style:italic;margin:.8rem 0}
+.rows{margin-top:.4rem}
+.row{display:grid;grid-template-columns:2.4rem 1fr 3.2rem 5.5rem 4.6rem;gap:.9rem;align-items:baseline;padding:.55rem 0;border-bottom:1px solid var(--rule)}
+.no{color:var(--faint);font-size:.85rem;text-align:right;font-variant-numeric:tabular-nums}
+.main a{color:var(--link);text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
+.main a:hover{text-decoration-color:var(--ink)}
+.host{display:block;color:var(--faint);font-size:.8rem;margin-top:.1rem}
+.also{display:block;color:var(--muted);font-size:.82rem;font-style:italic;margin-top:.1rem}
+.thumb{width:3.2rem;height:2.4rem;object-fit:cover;filter:grayscale(35%);border:1px solid var(--rule);align-self:center}
+.date{color:var(--muted);font-size:.88rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.match{font-size:.85rem;text-align:right}
+.s3 .match{font-weight:600}
+.s2 .match{color:var(--muted)}
+.s1 .match{color:var(--faint)}
+.s1 .main a{color:#4c4942}
+.summary p{max-width:68ch;margin:.55rem 0}
+footer{margin-top:3.5rem;padding-top:1rem;border-top:3px double var(--rule-dark);color:var(--muted);font-size:.85rem;max-width:72ch}
+@media(max-width:640px){.wrap{padding:2rem 1rem 3rem}h1{font-size:1.8rem}dl.ledger{grid-template-columns:1fr 1fr}.entry:nth-child(3){border-left:none;padding-left:0}nav.index ol{columns:1}.row{grid-template-columns:2rem 1fr 4.2rem}.thumb,.thumb-empty,.date{display:none}}
+@media print{body{background:#fff}.wrap{max-width:none;padding:0}nav.index{display:none}section{break-inside:avoid-page}.row{break-inside:avoid}a{text-decoration:none}.host::after{content:""}}
+</style></head><body><div class="wrap">
+<header><p class="kicker">Public records report</p>
+<h1><span class="q">&ldquo;${escHtml(QUERY)}&rdquo;</span></h1>
+<p class="meta-line">${escHtml(date)} &middot; Historical public archives, name-only search${EXACT ? " &middot; exact (strong) matches only" : ""}</p></header>
+<dl class="ledger">${ledger}</dl>
+<nav class="index"><h2>Sources</h2><ol>${index}</ol></nav>
 ${secs}
-<section><h2>Summary</h2>${verdictLines(data).map(l => `<p>${escHtml(l)}</p>`).join("")}</section>
-<footer>Method: name-only search via public-records-mcp + search-person. Deterministic relevance scoring, 0% AI. Same name &ne; same person — verify against primary sources. Living-person details are private; do not publish.</footer>
-</body></html>`);
+<section class="summary"><h2>Summary</h2>${verdictLines(data).map(l => `<p>${escHtml(l)}</p>`).join("")}</section>
+<footer>Method: name-only search via public-records-mcp and search-person. Deterministic relevance scoring, 0% AI. Strong means the exact name appears in the record title. Same name is not the same person; verify against primary sources. Living-person details are private; do not publish.</footer>
+</div></body></html>`);
     return;
   }
 
