@@ -2,31 +2,55 @@
 
 Search a person's name across public historical archives in one command.
 Built on [public-records-mcp](https://github.com/hunnerchristian4-rgb/public-records-mcp),
-which exposes eighteen public-records sources as MCP tools; this script queries
-the eleven name-searchable ones:
+which exposes eighteen public-records sources as MCP tools. **You choose
+which sources to pull from** — run `./search-person.sh --list-sources` for
+the full list with descriptions:
 
-| Source | Tool | API key |
-| --- | --- | --- |
-| Library of Congress | `loc_search` | none |
-| DPLA (Digital Public Library of America) | `dpla_search` | `DPLA_API_KEY` |
-| CourtListener | `courtlistener_search` | `COURTLISTENER_TOKEN` |
-| NARA (National Archives Catalog) | `nara_search` | `NARA_API_KEY` |
-| Smithsonian Open Access | `smithsonian_search` | `SMITHSONIAN_API_KEY` |
-| Europeana | `europeana_search` | `EUROPEANA_API_KEY` |
-| Chronicling America (historic newspapers) | `chronicling_america_search` | none |
-| Internet Archive | `internet_archive_search` | none |
-| Wikipedia | `wikipedia_search` | none |
-| FEC (federal candidates/committees) | `fec_search` | `FEC_API_KEY` |
-| Federal Register | `federal_register_search` | none |
+- Library of Congress — books, photos, maps, newspapers, manuscripts, audio
+- DPLA (Digital Public Library of America) — aggregated library/archive/museum metadata
+- CourtListener (Free Law Project) — court opinions, RECAP dockets, judges
+- U.S. Census Bureau — ACS, decennial census, and other datasets
+- FRED (Federal Reserve Economic Data) — economic time series
+- National Archives Catalog (NARA) — federal records descriptions, incl. Freedmen's Bureau
+- Smithsonian Open Access — CC0 records and media from all Smithsonian museums
+- Europeana — digitized cultural heritage from European libraries, museums, archives
+- Congress.gov — bills, resolutions, and members of the U.S. Congress
+- Chronicling America — full-text historic U.S. newspaper pages (1770s–1963)
+- Internet Archive — texts, audio, movies, images, software, web captures
+- HathiTrust — digitized research-library volumes (identifier lookup)
+- Wikipedia — encyclopedia article search (REST API)
+- FEC (OpenFEC) — federal candidate/committee campaign-finance records
+- SEC EDGAR — full-text search of company filings since 2001
+- Federal Register — rules, proposed rules, notices, presidential documents
+- County property records (NY/FL) — link-out to official county deed/assessment searches
+- Business registries (NY/DE/FL) — link-out to official entity searches
 
-The other seven public-records-mcp sources — Census (`census_data`), FRED
-(`fred_series`), Congress.gov (`congress_search`), HathiTrust
-(`hathitrust_search`, identifier lookup only), SEC EDGAR full-text
-(`sec_edgar_search`, filing-text search), and the property/business
-link-outs (`property_records_links`, `business_registry_links`) — are
-statistical / legislative / identifier-based / link-out rather than
-name-searchable archives, so they're not queried here. Use the MCP server
-directly for those.
+### Selecting sources
+
+```sh
+./search-person.sh --list-sources                       # all 18 + presets
+./search-person.sh --sources loc,nara,chronicling "Jane Doe"
+./search-person.sh --preset genealogy "Jane Doe"
+./search-person.sh --preset historical --exclude archive "Jane Doe"
+./search-person.sh --pick "Jane Doe"                    # interactive numbered menu
+```
+
+Short names: `loc dpla courtlistener census fred nara smithsonian europeana
+congress chronicling archive hathitrust wikipedia fec sec federalregister
+property business`. Presets: `historical` (archives/newspapers),
+`living` (Wikipedia/courts/FEC/SEC/Federal Register/Congress/property/business),
+`legal` (CourtListener/Congress/Federal Register/SEC/FEC),
+`genealogy` (archives/newspapers/Census context), `all` (all 18).
+`--sources` can add to a preset; `--exclude` subtracts from either.
+With no selection, the original eleven name-searchable sources run.
+
+Non-name sources get sensible mappings when selected: Census shows ACS 2023
+state-population **context** and FRED shows recent UNRATE observations —
+both labeled context and excluded from match totals. Congress.gov fetches a
+members page and filters by name (upstream has no keyword search). SEC EDGAR
+searches the exact quoted name in filings. HathiTrust, property, and business
+are **link-out sections**: official search pages to open and search manually,
+also excluded from match totals.
 
 Each source is independent: a missing key, timeout, or upstream error is
 reported under that source's heading and the rest still run.
@@ -62,6 +86,7 @@ cp .env.example .env   # then fill in your keys
 ./search-person.sh --pdf-only "Frederick Douglass"   # skip Markdown
 ./search-person.sh --no-save "Frederick Douglass"    # print only
 ./search-person.sh --out ~/Reports --open "Frederick Douglass"
+./search-person.sh --preset all "Frederick Douglass"  # all 18 sources
 ```
 
 Reports **auto-save** to `reports/<name-slug>-<YYYY-MM-DD>.md`, `.pdf`, and `.html` (styled, summary cards, thumbnails when available)

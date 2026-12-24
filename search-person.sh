@@ -11,6 +11,10 @@
 #
 # Usage:
 #   ./search-person.sh "Jane Doe"
+#   ./search-person.sh --list-sources
+#   ./search-person.sh --sources loc,nara,chronicling "Jane Doe"
+#   ./search-person.sh --preset genealogy --exclude census "Jane Doe"
+#   ./search-person.sh --pick "Jane Doe"   # interactive numbered menu
 #   LIMIT=25 ./search-person.sh "Jane Doe"
 #   ./search-person.sh --md-only|--pdf-only|--no-save [--out DIR] [--open] "Jane Doe"
 #
@@ -49,6 +53,7 @@ MCP_BIN="${MCP_BIN:-$HOME/OSS/public-records-mcp/bin/public-records-mcp.js}"
 LIMIT="${LIMIT:-25}"
 
 SAVE_MD=1; SAVE_PDF=1; SAVE_HTML=1; OUT_DIR="reports"; OPEN_FILE=0; EXACT_FLAG=0
+SOURCES_CSV=""; EXCLUDE_CSV=""; PRESET=""; PICK=0
 ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -61,12 +66,20 @@ while [ $# -gt 0 ]; do
     --open) OPEN_FILE=1 ;;
     --all) LIMIT=100 ;;
     --limit) shift; LIMIT="${1:-25}" ;;
+    --sources) shift; SOURCES_CSV="${1:-}" ;;
+    --sources=*) SOURCES_CSV="${1#--sources=}" ;;
+    --exclude) shift; EXCLUDE_CSV="${1:-}" ;;
+    --exclude=*) EXCLUDE_CSV="${1#--exclude=}" ;;
+    --preset) shift; PRESET="${1:-}" ;;
+    --preset=*) PRESET="${1#--preset=}" ;;
+    --pick) PICK=1 ;;
+    --list-sources) node "$SCRIPT_DIR/sources.js" list; exit 0 ;;
     *) ARGS+=("$1") ;;
   esac
   shift
 done
 if [ ${#ARGS[@]} -lt 1 ] || [ -z "${ARGS[0]:-}" ]; then
-  echo "Usage: $0 [--all] [--exact] [--limit N] [--md-only|--pdf-only|--html-only|--no-save] [--out DIR] [--open] \"Person Name\"" >&2
+  echo "Usage: $0 [--sources a,b] [--exclude a,b] [--preset historical|living|legal|genealogy|all] [--pick] [--list-sources] [--all] [--exact] [--limit N] [--md-only|--pdf-only|--html-only|--no-save] [--out DIR] [--open] \"Person Name\"" >&2
   exit 2
 fi
 NAME="${ARGS[*]}"
@@ -84,42 +97,22 @@ if [ ! -f "$MCP_BIN" ]; then
   exit 1
 fi
 
-# Tool name -> human label, in query order.
-TOOLS=(
-  "loc_search:Library of Congress"
-  "dpla_search:DPLA (Digital Public Library of America)"
-  "courtlistener_search:CourtListener"
-  "nara_search:NARA (National Archives Catalog)"
-  "smithsonian_search:Smithsonian Open Access"
-  "europeana_search:Europeana"
-  "chronicling_america_search:Chronicling America (historic newspapers)"
-  "internet_archive_search:Internet Archive"
-  "wikipedia_search:Wikipedia"
-  "fec_search:FEC (federal candidates/committees)"
-  "federal_register_search:Federal Register"
-)
-
-
-# Build the JSON-RPC request stream with node so the name is escaped safely:
-# initialize, notifications/initialized, then one tools/call per source.
-REQUESTS="$(
-  NAME="$NAME" LIMIT="$LIMIT" TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node -e '
-    const name = process.env.NAME;
-    const limit = Math.min(100, Number(process.env.LIMIT) || 25);
-    const tools = process.env.TOOLS_CSV.split(",").map((t) => t.split(":")[0]);
-    const lines = [
-      { jsonrpc: "2.0", id: 0, method: "initialize",
-        params: { protocolVersion: "2024-11-05", capabilities: {},
-                  clientInfo: { name: "search-person", version: "0.1.0" } } },
-      { jsonrpc: "2.0", method: "notifications/initialized" },
-      ...tools.map((tool, i) => ({
-        jsonrpc: "2.0", id: i + 1, method: "tools/call",
-        params: { name: tool, arguments: { query: name, limit } },
-      })),
-    ];
-    process.stdout.write(lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
-  '
-)"
+# Source selection (sources.js registry: 18 sources, presets, picker).
+if [ "$PICK" -eq 1 ]; then
+  node "$SCRIPT_DIR/sources.js" list
+  printf 'Pick sources (numbers, ranges, names, preset name, or "all"): '
+  IFS= read -r PICK_INPUT || true
+  SOURCES_CSV="$(node "$SCRIPT_DIR/sources.js" pick-parse "$PICK_INPUT")" || exit 2
+fi
+TMPD="$(mktemp -d)"; trap 'rm -rf "$TMPD"' EXIT
+node "$SCRIPT_DIR/sources.js" resolve --name "$NAME" --limit "$LIMIT" \
+  ${SOURCES_CSV:+--sources "$SOURCES_CSV"} ${EXCLUDE_CSV:+--exclude "$EXCLUDE_CSV"} \
+  ${PRESET:+--preset "$PRESET"} \
+  --requests-out "$TMPD/requests.jsonl" --tools-out "$TMPD/tools.json" \
+  --synthetic-out "$TMPD/synthetic.jsonl" || exit 2
+REQUESTS="$(cat "$TMPD/requests.jsonl")"
+TOOLS_JSON="$(cat "$TMPD/tools.json")"
+SYNTHETIC="$(cat "$TMPD/synthetic.jsonl")"
 
 # Run the MCP server once; it answers in request order. A generous timeout
 # keeps one slow archive from hanging the whole search (each tool also has
@@ -131,7 +124,9 @@ else
   RESPONSES="$(printf '%s\n' "$REQUESTS" | node "$MCP_BIN" 2>/dev/null)"
 fi
 
-if [ -z "$RESPONSES" ]; then
+RESPONSES="$RESPONSES
+$SYNTHETIC"
+if [ -z "$(printf '%s' "$RESPONSES" | tr -d '[:space:]')" ]; then
   echo "error: public-records-mcp produced no output. Check MCP_BIN and your .env keys." >&2
   exit 1
 fi
@@ -140,7 +135,7 @@ fi
 # template-only — see format-report.js). Per-source errors don't fail
 # the script; they are explained in plain English in the report.
 REPORT="$(printf '%s\n' "$RESPONSES" | EXACT="$EXACT_FLAG" QUERY="$NAME" TOP="${TOP:-0}" \
-  TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node "$SCRIPT_DIR/format-report.js")"
+  TOOLS_JSON="$TOOLS_JSON" node "$SCRIPT_DIR/format-report.js")"
 printf '%s\n' "$REPORT"
 
 if [ "$SAVE_MD" -eq 1 ] || [ "$SAVE_PDF" -eq 1 ] || [ "$SAVE_HTML" -eq 1 ]; then
@@ -150,19 +145,19 @@ if [ "$SAVE_MD" -eq 1 ] || [ "$SAVE_PDF" -eq 1 ] || [ "$SAVE_HTML" -eq 1 ]; then
   if [ "$SAVE_MD" -eq 1 ]; then
     MD_FILE="$OUT_DIR/$SLUG-$STAMP.md"
     printf '%s\n' "$RESPONSES" | FORMAT=md EXACT="$EXACT_FLAG" QUERY="$NAME" TOP="${TOP:-0}" \
-      TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node "$SCRIPT_DIR/format-report.js" > "$MD_FILE"
+      TOOLS_JSON="$TOOLS_JSON" node "$SCRIPT_DIR/format-report.js" > "$MD_FILE"
     echo "Saved: $MD_FILE"
   fi
   if [ "$SAVE_PDF" -eq 1 ]; then
     PDF_FILE="$OUT_DIR/$SLUG-$STAMP.pdf"
     printf '%s\n' "$RESPONSES" | FORMAT=pdf EXACT="$EXACT_FLAG" QUERY="$NAME" TOP="${TOP:-0}" \
-      TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node "$SCRIPT_DIR/format-report.js" | node "$SCRIPT_DIR/pdf-report.js" > "$PDF_FILE"
+      TOOLS_JSON="$TOOLS_JSON" node "$SCRIPT_DIR/format-report.js" | node "$SCRIPT_DIR/pdf-report.js" > "$PDF_FILE"
     echo "Saved: $PDF_FILE"
   fi
   if [ "$SAVE_HTML" -eq 1 ]; then
     HTML_FILE="$OUT_DIR/$SLUG-$STAMP.html"
     printf '%s\n' "$RESPONSES" | FORMAT=html EXACT="$EXACT_FLAG" QUERY="$NAME" TOP="${TOP:-0}" \
-      TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node "$SCRIPT_DIR/format-report.js" > "$HTML_FILE"
+      TOOLS_JSON="$TOOLS_JSON" node "$SCRIPT_DIR/format-report.js" > "$HTML_FILE"
     echo "Saved: $HTML_FILE"
   fi
   if [ "$OPEN_FILE" -eq 1 ] && command -v open >/dev/null 2>&1; then
