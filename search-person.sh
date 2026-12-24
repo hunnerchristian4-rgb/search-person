@@ -48,13 +48,15 @@ done
 MCP_BIN="${MCP_BIN:-$HOME/OSS/public-records-mcp/bin/public-records-mcp.js}"
 LIMIT="${LIMIT:-25}"
 
-SAVE_MD=1; SAVE_PDF=1; OUT_DIR="reports"; OPEN_FILE=0
+SAVE_MD=1; SAVE_PDF=1; SAVE_HTML=1; OUT_DIR="reports"; OPEN_FILE=0; EXACT_FLAG=0
 ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --md-only) SAVE_PDF=0 ;;
-    --pdf-only) SAVE_MD=0 ;;
-    --no-save) SAVE_MD=0; SAVE_PDF=0 ;;
+    --md-only) SAVE_PDF=0; SAVE_HTML=0 ;;
+    --pdf-only) SAVE_MD=0; SAVE_HTML=0 ;;
+    --html-only) SAVE_MD=0; SAVE_PDF=0 ;;
+    --no-save) SAVE_MD=0; SAVE_PDF=0; SAVE_HTML=0 ;;
+    --exact) EXACT_FLAG=1 ;;
     --out) shift; OUT_DIR="${1:-reports}" ;;
     --open) OPEN_FILE=1 ;;
     --all) LIMIT=100 ;;
@@ -64,7 +66,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 if [ ${#ARGS[@]} -lt 1 ] || [ -z "${ARGS[0]:-}" ]; then
-  echo "Usage: $0 [--all] [--limit N] [--md-only|--pdf-only|--no-save] [--out DIR] [--open] \"Person Name\"" >&2
+  echo "Usage: $0 [--all] [--exact] [--limit N] [--md-only|--pdf-only|--html-only|--no-save] [--out DIR] [--open] \"Person Name\"" >&2
   exit 2
 fi
 NAME="${ARGS[*]}"
@@ -137,27 +139,33 @@ fi
 # Format responses into a clean PUBLIC RECORDS REPORT (deterministic,
 # template-only — see format-report.js). Per-source errors don't fail
 # the script; they are explained in plain English in the report.
-REPORT="$(printf '%s\n' "$RESPONSES" | QUERY="$NAME" TOP="${TOP:-0}" \
+REPORT="$(printf '%s\n' "$RESPONSES" | EXACT="$EXACT_FLAG" QUERY="$NAME" TOP="${TOP:-0}" \
   TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node "$SCRIPT_DIR/format-report.js")"
 printf '%s\n' "$REPORT"
 
-if [ "$SAVE_MD" -eq 1 ] || [ "$SAVE_PDF" -eq 1 ]; then
+if [ "$SAVE_MD" -eq 1 ] || [ "$SAVE_PDF" -eq 1 ] || [ "$SAVE_HTML" -eq 1 ]; then
   SLUG="$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
   STAMP="$(date +%F)"
   mkdir -p "$OUT_DIR"
   if [ "$SAVE_MD" -eq 1 ]; then
     MD_FILE="$OUT_DIR/$SLUG-$STAMP.md"
-    printf '%s\n' "$RESPONSES" | FORMAT=md QUERY="$NAME" TOP="${TOP:-0}" \
+    printf '%s\n' "$RESPONSES" | FORMAT=md EXACT="$EXACT_FLAG" QUERY="$NAME" TOP="${TOP:-0}" \
       TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node "$SCRIPT_DIR/format-report.js" > "$MD_FILE"
     echo "Saved: $MD_FILE"
   fi
   if [ "$SAVE_PDF" -eq 1 ]; then
     PDF_FILE="$OUT_DIR/$SLUG-$STAMP.pdf"
-    printf '%s\n' "$RESPONSES" | FORMAT=pdf QUERY="$NAME" TOP="${TOP:-0}" \
+    printf '%s\n' "$RESPONSES" | FORMAT=pdf EXACT="$EXACT_FLAG" QUERY="$NAME" TOP="${TOP:-0}" \
       TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node "$SCRIPT_DIR/format-report.js" | node "$SCRIPT_DIR/pdf-report.js" > "$PDF_FILE"
     echo "Saved: $PDF_FILE"
   fi
+  if [ "$SAVE_HTML" -eq 1 ]; then
+    HTML_FILE="$OUT_DIR/$SLUG-$STAMP.html"
+    printf '%s\n' "$RESPONSES" | FORMAT=html EXACT="$EXACT_FLAG" QUERY="$NAME" TOP="${TOP:-0}" \
+      TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node "$SCRIPT_DIR/format-report.js" > "$HTML_FILE"
+    echo "Saved: $HTML_FILE"
+  fi
   if [ "$OPEN_FILE" -eq 1 ] && command -v open >/dev/null 2>&1; then
-    open "${PDF_FILE:-$MD_FILE}" 2>/dev/null || true
+    open "${HTML_FILE:-${PDF_FILE:-$MD_FILE}}" 2>/dev/null || true
   fi
 fi
