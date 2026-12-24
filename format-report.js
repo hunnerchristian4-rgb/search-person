@@ -16,7 +16,7 @@
  */
 "use strict";
 
-const TOP = Math.max(1, Number(process.env.TOP) || 5);
+const TOP = Math.max(0, Number(process.env.TOP) || 0); // 0 = every returned result
 const QUERY = process.env.QUERY || "(unknown query)";
 const TOOLS = (process.env.TOOLS_CSV || "")
   .split(",")
@@ -178,19 +178,25 @@ function main(input) {
       typeof data.total === "number" ? data.total : results.length;
     grandTotal += total;
     hitsBySource.push({ label, total });
-    sections.push({label,total,results:results.slice(0,TOP).map(normalizeResult).filter(Boolean)});
+    const seen=new Set(); let dupes=0;
+    const norm=results.map(normalizeResult).filter(Boolean).filter(r=>{
+      if(!r.url) return true;
+      const k=r.url.replace(/\/+$/,"").toLowerCase();
+      if(seen.has(k)){dupes++;return false;} seen.add(k); return true;});
+    const shown = TOP>0 ? norm.slice(0,TOP) : norm;
+    sections.push({label,total,results:shown,fetched:results.length,dupes});
 
     if (total === 0) {
       out.push("  No matching records found.");
       out.push("");
       return;
     }
-    out.push(
-      `  ${fmtNum(total)} matching record${total === 1 ? "" : "s"}` +
-        (results.length > TOP ? ` (showing top ${TOP})` : "") +
-        ":",
-    );
-    results.slice(0, TOP).map(normalizeResult).filter(Boolean).forEach((r, n) => {
+    const sec=sections[sections.length-1];
+    out.push(`  Showing ${fmtNum(sec.results.length)} of ${fmtNum(total)} total matching record${total===1?"":"s"}:`);
+    if (total > results.length)
+      out.push(`  Note: archive reports ${fmtNum(total)} total; fetched ${fmtNum(results.length)} (per-source cap). Use --all for up to 100, or refine the query to see the rest.`);
+    if (sec.dupes) out.push(`  (${sec.dupes} duplicate link${sec.dupes===1?"":"s"} removed.)`);
+    sec.results.forEach((r, n) => {
       out.push(`  ${n + 1}. ${r.title}${r.date ? ` (${r.date})` : ""}`);
       if (r.url) out.push(`     ${r.url}`);
     });
@@ -241,7 +247,9 @@ function main(input) {
       md.push(`## ${sec.label}`,"");
       if (sec.error) md.push(sec.error,"");
       else if (!sec.total) md.push("No matching records found.","");
-      else { md.push(`**${fmtNum(sec.total)} matching records** (showing top ${sec.results.length}):`,"");
+      else { md.push(`**Showing ${fmtNum(sec.results.length)} of ${fmtNum(sec.total)} total matching records:**`,"");
+        if (sec.total > sec.fetched) md.push(`> Note: archive reports ${fmtNum(sec.total)} total; fetched ${fmtNum(sec.fetched)} (per-source cap). Use \`--all\` for up to 100, or refine the query to see the rest.`,"");
+        if (sec.dupes) md.push(`*${sec.dupes} duplicate link(s) removed.*`,"");
         sec.results.forEach((r,n)=>{ const t=r.title.replace(/\]/g,"\\]"); md.push(`${n+1}. ${r.url?`[${t}](${r.url})`:t}${r.date?` (${r.date})`:""}`); });
         md.push(""); }
     }
@@ -253,6 +261,32 @@ function main(input) {
     out.slice(vi+1).forEach(l=>md.push(l,""));
     md.push("---","","*Method: name-only search across public historical archives via [public-records-mcp](https://github.com/hunnerchristian4-rgb/public-records-mcp) + [search-person](https://github.com/hunnerchristian4-rgb/search-person). Deterministic formatting, 0% AI. Same name \u2260 same person \u2014 verify against primary sources. Living-person details are private; do not publish.*");
     console.log(md.join("\n"));
+  } else if ((process.env.FORMAT||"")==="pdf") {
+    // display line + optional TAB + URI for pdf-report.js link annotations
+    const urlByLine=new Map();
+    // rebuild: walk sections in order matching text layout is fragile; instead emit from sections
+    const lines=[];
+    lines.push("=".repeat(72),"PUBLIC RECORDS REPORT","=".repeat(72),
+      `Query:  "${QUERY}"`,`Date:   ${date}`,"Scope:  Historical public archives, name-only search.","");
+    for (const sec of sections){
+      lines.push("-".repeat(72),sec.label,"-".repeat(72));
+      if (sec.error) lines.push("  "+sec.error,"");
+      else if (!sec.total) lines.push("  No matching records found.","");
+      else {
+        lines.push(`  Showing ${fmtNum(sec.results.length)} of ${fmtNum(sec.total)} total matching records:`);
+        if (sec.total>sec.fetched) lines.push(`  Note: archive reports ${fmtNum(sec.total)} total; fetched ${fmtNum(sec.fetched)} (per-source cap). Use --all for up to 100, or refine the query.`);
+        if (sec.dupes) lines.push(`  (${sec.dupes} duplicate link(s) removed.)`);
+        sec.results.forEach((r,n)=>{
+          const t=`  ${n+1}. ${r.title}${r.date?` (${r.date})`:""}`;
+          lines.push(r.url? t+"\t"+r.url : t);
+          if (r.url) lines.push("     "+r.url+"\t"+r.url);
+        });
+        lines.push("");
+      }
+    }
+    const vi=out.findIndex(l=>l.startsWith("SUMMARY"));
+    out.slice(vi-1).forEach(l=>lines.push(l));
+    console.log(lines.join("\n"));
   } else console.log(out.join("\n"));
 }
 

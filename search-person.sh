@@ -18,7 +18,7 @@
 # Configuration (environment, or a .env file next to this script):
 #   MCP_BIN   Path to public-records-mcp's bin/public-records-mcp.js
 #             (default: ~/OSS/public-records-mcp/bin/public-records-mcp.js)
-#   LIMIT     Max results per source (default: 10)
+#   LIMIT     Max results per source (default: 25; --all = 100, API cap)
 #   API keys  DPLA_API_KEY, COURTLISTENER_TOKEN, NARA_API_KEY,
 #             SMITHSONIAN_API_KEY, EUROPEANA_API_KEY
 #             (LOC, Chronicling America, Internet Archive need no key)
@@ -43,7 +43,7 @@ for env_file in "$SCRIPT_DIR/.env" "./.env"; do
 done
 
 MCP_BIN="${MCP_BIN:-$HOME/OSS/public-records-mcp/bin/public-records-mcp.js}"
-LIMIT="${LIMIT:-10}"
+LIMIT="${LIMIT:-25}"
 
 SAVE_MD=1; SAVE_PDF=1; OUT_DIR="reports"; OPEN_FILE=0
 ARGS=()
@@ -54,12 +54,14 @@ while [ $# -gt 0 ]; do
     --no-save) SAVE_MD=0; SAVE_PDF=0 ;;
     --out) shift; OUT_DIR="${1:-reports}" ;;
     --open) OPEN_FILE=1 ;;
+    --all) LIMIT=100 ;;
+    --limit) shift; LIMIT="${1:-25}" ;;
     *) ARGS+=("$1") ;;
   esac
   shift
 done
 if [ ${#ARGS[@]} -lt 1 ] || [ -z "${ARGS[0]:-}" ]; then
-  echo "Usage: $0 [--md-only|--pdf-only|--no-save] [--out DIR] [--open] \"Person Name\"" >&2
+  echo "Usage: $0 [--all] [--limit N] [--md-only|--pdf-only|--no-save] [--out DIR] [--open] \"Person Name\"" >&2
   exit 2
 fi
 NAME="${ARGS[*]}"
@@ -95,7 +97,7 @@ TOOLS=(
 REQUESTS="$(
   NAME="$NAME" LIMIT="$LIMIT" TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node -e '
     const name = process.env.NAME;
-    const limit = Number(process.env.LIMIT) || 10;
+    const limit = Math.min(100, Number(process.env.LIMIT) || 25);
     const tools = process.env.TOOLS_CSV.split(",").map((t) => t.split(":")[0]);
     const lines = [
       { jsonrpc: "2.0", id: 0, method: "initialize",
@@ -129,7 +131,7 @@ fi
 # Format responses into a clean PUBLIC RECORDS REPORT (deterministic,
 # template-only — see format-report.js). Per-source errors don't fail
 # the script; they are explained in plain English in the report.
-REPORT="$(printf '%s\n' "$RESPONSES" | QUERY="$NAME" TOP="${TOP:-5}" \
+REPORT="$(printf '%s\n' "$RESPONSES" | QUERY="$NAME" TOP="${TOP:-0}" \
   TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node "$SCRIPT_DIR/format-report.js")"
 printf '%s\n' "$REPORT"
 
@@ -139,13 +141,14 @@ if [ "$SAVE_MD" -eq 1 ] || [ "$SAVE_PDF" -eq 1 ]; then
   mkdir -p "$OUT_DIR"
   if [ "$SAVE_MD" -eq 1 ]; then
     MD_FILE="$OUT_DIR/$SLUG-$STAMP.md"
-    printf '%s\n' "$RESPONSES" | FORMAT=md QUERY="$NAME" TOP="${TOP:-5}" \
+    printf '%s\n' "$RESPONSES" | FORMAT=md QUERY="$NAME" TOP="${TOP:-0}" \
       TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node "$SCRIPT_DIR/format-report.js" > "$MD_FILE"
     echo "Saved: $MD_FILE"
   fi
   if [ "$SAVE_PDF" -eq 1 ]; then
     PDF_FILE="$OUT_DIR/$SLUG-$STAMP.pdf"
-    printf '%s\n' "$REPORT" | node "$SCRIPT_DIR/pdf-report.js" > "$PDF_FILE"
+    printf '%s\n' "$RESPONSES" | FORMAT=pdf QUERY="$NAME" TOP="${TOP:-0}" \
+      TOOLS_CSV="$(IFS=,; echo "${TOOLS[*]}")" node "$SCRIPT_DIR/format-report.js" | node "$SCRIPT_DIR/pdf-report.js" > "$PDF_FILE"
     echo "Saved: $PDF_FILE"
   fi
   if [ "$OPEN_FILE" -eq 1 ] && command -v open >/dev/null 2>&1; then
