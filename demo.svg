@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="396" viewBox="0 0 860 396" role="img" aria-label="search-person — terminal demo">
+<title>search-person — terminal demo</title>
+<style>
+text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px;white-space:pre}
+@keyframes show{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.cursor{animation:blink 1s step-end 9.2s infinite}
+.l0{opacity:0;animation:show .4s ease 0.3s forwards}
+.l1{opacity:0;animation:show .4s ease 1.2s forwards}
+.l2{opacity:0;animation:show .4s ease 2.0s forwards}
+.l3{opacity:0;animation:show .4s ease 2.7s forwards}
+.l4{opacity:0;animation:show .4s ease 3.4s forwards}
+.l5{opacity:0;animation:show .4s ease 4.0s forwards}
+.l6{opacity:0;animation:show .4s ease 4.2s forwards}
+.l7{opacity:0;animation:show .4s ease 5.0s forwards}
+.l8{opacity:0;animation:show .4s ease 5.8s forwards}
+.l9{opacity:0;animation:show .4s ease 6.6s forwards}
+.l10{opacity:0;animation:show .4s ease 7.6s forwards}
+.l11{opacity:0;animation:show .4s ease 8.6s forwards}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;opacity:1!important}}
+</style>
+<rect width="860" height="396" rx="12" fill="#0d1117"/>
+<rect width="860" height="40" rx="12" fill="#161b22"/><rect y="28" width="860" height="12" fill="#161b22"/>
+<circle cx="24" cy="20" r="6" fill="#ff5f56"/><circle cx="44" cy="20" r="6" fill="#ffbd2e"/><circle cx="64" cy="20" r="6" fill="#27c93f"/>
+<text x="430" y="25" fill="#8b949e" text-anchor="middle" font-size="13">search-person — terminal demo</text>
+<text x="24" y="84" fill="#3fb950" class="l0">$ npx search-person &quot;Frederick Douglass&quot;</text>
+<text x="24" y="110" fill="#8b949e" class="l1">Searching 11 name-searchable public archives…</text>
+<text x="24" y="136" fill="#e6edf3" class="l2">✓ Library of Congress      ✓ Chronicling America</text>
+<text x="24" y="162" fill="#e6edf3" class="l3">✓ Internet Archive         ✓ CourtListener</text>
+<text x="24" y="188" fill="#e6edf3" class="l4">✓ DPLA · NARA · Smithsonian · Europeana · Wikipedia …</text>
+<text x="24" y="214" fill="#e6edf3" class="l5"></text>
+<text x="24" y="240" fill="#58a6ff" class="l6">PUBLIC RECORDS REPORT — Frederick Douglass</text>
+<text x="24" y="266" fill="#d29922" class="l7">★ Strongest matches (top 25, exact-phrase first)</text>
+<text x="24" y="292" fill="#e6edf3" class="l8">  1. [Strong] Narrative of the Life of Frederick Douglass…</text>
+<text x="24" y="318" fill="#e6edf3" class="l9">  2. [Strong] …historic newspaper page, linked to source</text>
+<text x="24" y="344" fill="#8b949e" class="l10">Missing key? That source is skipped, the rest still run.</text>
+<text x="24" y="370" fill="#3fb950" class="l11">Saved: reports/frederick-douglass.md · .pdf · .html</text>
+<rect x="24" y="382" width="9" height="16" fill="#3fb950" class="cursor"/>
+</svg>
