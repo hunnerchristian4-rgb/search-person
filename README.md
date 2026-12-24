@@ -2,8 +2,8 @@
 
 Search a person's name across public historical archives in one command.
 Built on [public-records-mcp](https://github.com/hunnerchristian4-rgb/public-records-mcp),
-which exposes twelve public-records sources as MCP tools; this script queries
-the eight name-searchable ones:
+which exposes eighteen public-records sources as MCP tools; this script queries
+the eleven name-searchable ones:
 
 | Source | Tool | API key |
 | --- | --- | --- |
@@ -15,12 +15,18 @@ the eight name-searchable ones:
 | Europeana | `europeana_search` | `EUROPEANA_API_KEY` |
 | Chronicling America (historic newspapers) | `chronicling_america_search` | none |
 | Internet Archive | `internet_archive_search` | none |
+| Wikipedia | `wikipedia_search` | none |
+| FEC (federal candidates/committees) | `fec_search` | `FEC_API_KEY` |
+| Federal Register | `federal_register_search` | none |
 
-The other four public-records-mcp sources — Census (`census_data`), FRED
-(`fred_series`), Congress.gov (`congress_search`), and HathiTrust
-(`hathitrust_search`, identifier lookup only) — are statistical /
-legislative / identifier-based rather than name-searchable, so they're not
-queried here. Use the MCP server directly for those.
+The other seven public-records-mcp sources — Census (`census_data`), FRED
+(`fred_series`), Congress.gov (`congress_search`), HathiTrust
+(`hathitrust_search`, identifier lookup only), SEC EDGAR full-text
+(`sec_edgar_search`, filing-text search), and the property/business
+link-outs (`property_records_links`, `business_registry_links`) — are
+statistical / legislative / identifier-based / link-out rather than
+name-searchable archives, so they're not queried here. Use the MCP server
+directly for those.
 
 Each source is independent: a missing key, timeout, or upstream error is
 reported under that source's heading and the rest still run.
@@ -73,7 +79,7 @@ Configuration, via environment or a `.env` file next to the script:
   (default: `~/OSS/public-records-mcp/bin/public-records-mcp.js`)
 - `LIMIT` — max results per source (default: `25`); `--all` fetches up to `100`/source (archive API cap), `--limit N` sets it directly
 - API keys — see `.env.example`. Library of Congress, Chronicling America,
-  and Internet Archive need no key, so
+  Internet Archive, Wikipedia, and the Federal Register need no key, so
   the script works out of the box; the other sources light up as you add
   (free) keys.
 

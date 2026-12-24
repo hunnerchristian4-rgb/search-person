@@ -32,6 +32,7 @@ const KEY_HINTS = {
   NARA_API_KEY: "key via Catalog_API@nara.gov",
   SMITHSONIAN_API_KEY: "free key: https://api.data.gov/signup/",
   EUROPEANA_API_KEY: "free key: https://pro.europeana.eu/page/get-api",
+  FEC_API_KEY: "free key: https://api.data.gov/signup/",
 };
 
 /** Translate a raw tool error into plain English. */

@@ -3,7 +3,9 @@
 #
 # Queries the public-records-mcp server (JSON-RPC 2.0 over stdio) once per
 # source: Library of Congress, DPLA, CourtListener, NARA, Smithsonian Open
-# Access, Europeana, Chronicling America newspapers, and Internet Archive. Each source is independent: a missing API key, a
+# Access, Europeana, Chronicling America newspapers, Internet Archive,
+# Wikipedia, FEC candidate/committee records, and the Federal Register.
+# Each source is independent: a missing API key, a
 # timeout, or an upstream error is reported for that source and the rest
 # still run.
 #
@@ -20,8 +22,9 @@
 #             (default: ~/OSS/public-records-mcp/bin/public-records-mcp.js)
 #   LIMIT     Max results per source (default: 25; --all = 100, API cap)
 #   API keys  DPLA_API_KEY, COURTLISTENER_TOKEN, NARA_API_KEY,
-#             SMITHSONIAN_API_KEY, EUROPEANA_API_KEY
-#             (LOC, Chronicling America, Internet Archive need no key)
+#             SMITHSONIAN_API_KEY, EUROPEANA_API_KEY, FEC_API_KEY
+#             (LOC, Chronicling America, Internet Archive, Wikipedia,
+#             Federal Register need no key)
 #
 # Privacy: this is for historical / genealogical research on public
 # archives. Search by name only — never add dates of birth, addresses, or
@@ -89,6 +92,9 @@ TOOLS=(
   "europeana_search:Europeana"
   "chronicling_america_search:Chronicling America (historic newspapers)"
   "internet_archive_search:Internet Archive"
+  "wikipedia_search:Wikipedia"
+  "fec_search:FEC (federal candidates/committees)"
+  "federal_register_search:Federal Register"
 )
 
 
