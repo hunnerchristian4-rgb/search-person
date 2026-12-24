@@ -126,7 +126,7 @@ REQUESTS="$(
 # its own upstream timeout inside the server).
 RESPONSES=""
 if command -v timeout >/dev/null 2>&1; then
-  RESPONSES="$(printf '%s\n' "$REQUESTS" | timeout 180 node "$MCP_BIN" 2>/dev/null)"
+  RESPONSES="$(printf '%s\n' "$REQUESTS" | timeout 300 node "$MCP_BIN" 2>/dev/null)"
 else
   RESPONSES="$(printf '%s\n' "$REQUESTS" | node "$MCP_BIN" 2>/dev/null)"
 fi

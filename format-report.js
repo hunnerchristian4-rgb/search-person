@@ -46,11 +46,11 @@ const normText = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/
 function relevance(title) {
   const q = normText(QUERY), t = " " + normText(title) + " ";
   const tokens = q.split(" ").filter(Boolean);
-  if (q && t.includes(" " + q + " ")) return { score: 3, label: "Strong match" };
+  if (q && t.includes(" " + q + " ")) return { score: 3, label: "Strong match", exact: true };
   // "Last, First" inverted form counts as strong
   if (tokens.length >= 2) {
     const inv = [tokens[tokens.length - 1], ...tokens.slice(0, -1)].join(" ");
-    if (t.includes(" " + inv + " ")) return { score: 3, label: "Strong match" };
+    if (t.includes(" " + inv + " ")) return { score: 3, label: "Strong match", exact: false };
   }
   if (tokens.length && tokens.every((tok) => t.includes(" " + tok + " "))) return { score: 2, label: "Possible match" };
   return { score: 1, label: "Loose match" };
@@ -63,7 +63,7 @@ function normalizeResult(r) {
   let image = firstString(r.thumbnail) || firstString(r.image_url) || firstString(r.image) || firstString(r.media_url) || undefined;
   if (image && !/^https?:\/\//.test(image)) image = undefined;
   const rel = relevance(title);
-  return { title, date, url, image, score: rel.score, match: rel.label };
+  return { title, date, url, image, score: rel.score, match: rel.label, exact: !!rel.exact };
 }
 const fmtNum = (n) => typeof n === "number" && Number.isFinite(n) ? n.toLocaleString("en-US") : String(n);
 const escHtml = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -113,7 +113,26 @@ function collect(input) {
       for (const k of keys) if (!seenCross.has(k)) seenCross.set(k, sec.label);
     }
   }
-  return { sections, searched, unavailable, grandTotal, crossDupes };
+  // Strongest matches: top 25 Strong (score 3) across all sources.
+  // Rank: exact phrase (not inverted) > has date > has thumbnail >
+  // shorter title; stable archive order breaks remaining ties.
+  // Cross-source duplicates (alsoIn) are skipped so each record lists once.
+  const strongAll = [];
+  for (const sec of sections) {
+    if (!sec.results) continue;
+    for (const r of sec.results) if (r.score === 3 && !r.alsoIn) strongAll.push({ ...r, source: sec.label });
+  }
+  const strongest = strongAll
+    .map((r, i) => [r, i])
+    .sort(([a, ai], [b, bi]) =>
+      (b.exact - a.exact) ||
+      (!!b.date - !!a.date) ||
+      (!!b.image - !!a.image) ||
+      (a.title.length - b.title.length) ||
+      (ai - bi))
+    .slice(0, 25)
+    .map(([r]) => r);
+  return { sections, searched, unavailable, grandTotal, crossDupes, strongest, strongTotal: strongAll.length };
 }
 
 function verdictLines({ sections, searched, unavailable, grandTotal, crossDupes }) {
@@ -148,10 +167,22 @@ function main(input) {
       ["Strong matches", fmtNum(strong)],
       ["Also in another source", fmtNum(data.crossDupes)],
     ].map(([k, v]) => `<div class="entry"><dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd></div>`).join("");
-    const index = sections.map(sec => {
+    const index = [`<li><a href="#strongest">Strongest matches</a><span class="dots"></span><span class="idx-n">${fmtNum(data.strongTotal)} strong</span></li>`].concat(sections.map(sec => {
       const n = sec.error ? "not searched" : `${fmtNum(sec.total || 0)} records`;
       return `<li><a href="#${slug(sec.label)}">${escHtml(sec.label)}</a><span class="dots"></span><span class="idx-n">${escHtml(n)}</span></li>`;
-    }).join("");
+    })).join("");
+    const strongestHtml = `<section class="strongest" id="strongest"><h2>Strongest matches</h2>` +
+      (data.strongest.length
+        ? `<p class="meta">Top ${data.strongest.length} of ${fmtNum(data.strongTotal)} strong match${data.strongTotal === 1 ? "" : "es"} across all sources, ranked by exact name in title, then date, then image.</p>` +
+          `<div class="rows" role="table" aria-label="Strongest matches">` + data.strongest.map((r, i) =>
+            `<div class="row s3" role="row"><span class="no">${i + 1}</span>` +
+            `<span class="main">${r.url ? `<a href="${escHtml(r.url)}">${escHtml(r.title)}</a>` : escHtml(r.title)}` +
+            `<span class="host">${escHtml(r.source.split(" (")[0])}${r.url ? " &middot; " + escHtml(host(r.url)) : ""}</span></span>` +
+            `${r.image ? `<img class="thumb" src="${escHtml(r.image)}" alt="" loading="lazy" onerror="this.remove()">` : `<span class="thumb-empty"></span>`}` +
+            `<span class="date">${r.date ? escHtml(r.date) : ""}</span>` +
+            `<span class="match">Strong</span></div>`).join("") + `</div>`
+        : `<p class="none">No strong matches (exact name in a record title) in the sources searched.</p>`) +
+      `</section>`;
     const secs = sections.map(sec => {
       let body = "";
       if (sec.error) body = `<p class="err">${escHtml(sec.error)}</p>`;
@@ -227,6 +258,7 @@ footer{margin-top:3.5rem;padding-top:1rem;border-top:3px double var(--rule-dark)
 <h1><span class="q">&ldquo;${escHtml(QUERY)}&rdquo;</span></h1>
 <p class="meta-line">${escHtml(date)} &middot; Historical public archives, name-only search${EXACT ? " &middot; exact (strong) matches only" : ""}</p></header>
 <dl class="ledger">${ledger}</dl>
+${strongestHtml}
 <nav class="index"><h2>Sources</h2><ol>${index}</ol></nav>
 ${secs}
 <section class="summary"><h2>Summary</h2>${verdictLines(data).map(l => `<p>${escHtml(l)}</p>`).join("")}</section>
@@ -240,6 +272,15 @@ ${secs}
       "| Field | Value |", "| --- | --- |", `| Query | ${QUERY} |`, `| Date | ${date} |`,
       "| Scope | Historical public archives, name-only search |",
       ...(EXACT ? ["| Filter | --exact (strong matches only) |"] : []), ""];
+    md.push("## Strongest matches", "");
+    if (data.strongest.length) {
+      md.push(`Top ${data.strongest.length} of ${fmtNum(data.strongTotal)} strong matches across all sources (exact name in title, ranked by date/image presence):`, "");
+      data.strongest.forEach((r, n) => {
+        const t = r.title.replace(/\]/g, "\\]");
+        md.push(`${n + 1}. ${r.url ? `[${t}](${r.url})` : t}${r.date ? ` (${r.date})` : ""} — ${r.source.split(" (")[0]}`);
+      });
+      md.push("");
+    } else md.push("No strong matches (exact name in a record title) in the sources searched.", "");
     for (const sec of sections) {
       md.push(`## ${sec.label}`, "");
       if (sec.error) md.push(sec.error, "");
@@ -265,6 +306,16 @@ ${secs}
   const pdf = format === "pdf";
   const out = ["=".repeat(72), "PUBLIC RECORDS REPORT", "=".repeat(72),
     `Query:  "${QUERY}"`, `Date:   ${date}`, "Scope:  Historical public archives, name-only search." + (EXACT ? " Exact (strong) matches only." : ""), ""];
+  out.push("-".repeat(72), "Strongest matches", "-".repeat(72));
+  if (data.strongest.length) {
+    out.push(`  Top ${data.strongest.length} of ${fmtNum(data.strongTotal)} strong matches across all sources (exact name in title, ranked by date/image presence):`);
+    data.strongest.forEach((r, n) => {
+      const t = `  ${n + 1}. ${r.title}${r.date ? ` (${r.date})` : ""} — ${r.source.split(" (")[0]}`;
+      out.push(pdf && r.url ? t + "\t" + r.url : t);
+      if (r.url) out.push("     " + r.url + (pdf ? "\t" + r.url : ""));
+    });
+  } else out.push("  No strong matches (exact name in a record title) in the sources searched.");
+  out.push("");
   for (const sec of sections) {
     out.push("-".repeat(72), sec.label, "-".repeat(72));
     if (sec.error) { out.push("  " + sec.error, ""); continue; }

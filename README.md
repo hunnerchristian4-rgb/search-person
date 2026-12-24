@@ -73,7 +73,10 @@ numbered with a clickable link (Markdown links in `.md`, link annotations in `.p
 URLs in terminal), duplicate URLs removed. Results are **relevance-scored** deterministically:
 exact full-name phrase in the title (including "Last, First") = **Strong match**,
 all name tokens in title = **Possible match**, otherwise **Loose match**; each
-source is sorted Strong-first and `--exact` filters to Strong only. Records
+source is sorted Strong-first and `--exact` filters to Strong only. Every
+report opens with a **Strongest matches** section: the top 25 Strong matches
+across all sources (ranked by exact phrase, then date, then thumbnail), each
+labeled with its source and linked, before the per-source sections. Records
 appearing in multiple sources are marked "also in …" (cross-source dedupe note). Each source header shows
 "showing X of Y total"; when an archive's total exceeds what was fetched, the report
 says so — use `--all` or refine the query to see more.
