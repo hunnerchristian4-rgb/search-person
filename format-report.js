@@ -127,6 +127,7 @@ function main(input) {
   let unavailable = 0;
   let grandTotal = 0;
   const hitsBySource = [];
+  const sections = [];
 
   TOOLS.forEach(({ label }, i) => {
     out.push("-".repeat(72));
@@ -136,12 +137,14 @@ function main(input) {
 
     if (!msg) {
       unavailable++;
+      sections.push({label, error:"Not searched — no response (source may have timed out)."});
       out.push("  Not searched — no response (source may have timed out).");
       out.push("");
       return;
     }
     if (msg.error) {
       unavailable++;
+      sections.push({label, error:plainError(msg.error.message)});
       out.push(`  ${plainError(msg.error.message)}`);
       out.push("");
       return;
@@ -152,6 +155,7 @@ function main(input) {
       .join("\n");
     if (msg.result?.isError) {
       unavailable++;
+      sections.push({label, error:plainError(text)});
       out.push(`  ${plainError(text)}`);
       out.push("");
       return;
@@ -162,6 +166,7 @@ function main(input) {
       data = JSON.parse(text);
     } catch {
       unavailable++;
+      sections.push({label, error:"Not searched — unreadable response from source."});
       out.push("  Not searched — unreadable response from source.");
       out.push("");
       return;
@@ -173,6 +178,7 @@ function main(input) {
       typeof data.total === "number" ? data.total : results.length;
     grandTotal += total;
     hitsBySource.push({ label, total });
+    sections.push({label,total,results:results.slice(0,TOP).map(normalizeResult).filter(Boolean)});
 
     if (total === 0) {
       out.push("  No matching records found.");
@@ -227,7 +233,27 @@ function main(input) {
         "not searched, so this report is incomplete.",
     );
   }
-  console.log(out.join("\n"));
+  if ((process.env.FORMAT||"text")==="md") {
+    const md=[];
+    md.push(`# Public Records Report: "${QUERY}"`,"");
+    md.push("| Field | Value |","| --- | --- |",`| Query | ${QUERY} |`,`| Date | ${date} |`,"| Scope | Historical public archives, name-only search |","");
+    for (const sec of sections){
+      md.push(`## ${sec.label}`,"");
+      if (sec.error) md.push(sec.error,"");
+      else if (!sec.total) md.push("No matching records found.","");
+      else { md.push(`**${fmtNum(sec.total)} matching records** (showing top ${sec.results.length}):`,"");
+        sec.results.forEach((r,n)=>{ const t=r.title.replace(/\]/g,"\\]"); md.push(`${n+1}. ${r.url?`[${t}](${r.url})`:t}${r.date?` (${r.date})`:""}`); });
+        md.push(""); }
+    }
+    md.push("## Summary","","| Metric | Value |","| --- | --- |",
+      `| Sources searched | ${searched} of ${TOOLS.length} |`,
+      `| Total matching records | ${fmtNum(grandTotal)} |`,"");
+    // verdict lines are last lines of text report after Total line
+    const vi=out.findIndex(l=>l.startsWith("Total matching records:"));
+    out.slice(vi+1).forEach(l=>md.push(l,""));
+    md.push("---","","*Method: name-only search across public historical archives via [public-records-mcp](https://github.com/hunnerchristian4-rgb/public-records-mcp) + [search-person](https://github.com/hunnerchristian4-rgb/search-person). Deterministic formatting, 0% AI. Same name \u2260 same person \u2014 verify against primary sources. Living-person details are private; do not publish.*");
+    console.log(md.join("\n"));
+  } else console.log(out.join("\n"));
 }
 
 let buf = "";
