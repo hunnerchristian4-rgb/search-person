@@ -45,6 +45,38 @@ assert.ok(synthetic[0].data.results[0].url.includes("catalog.hathitrust.org"));
 assert.strictEqual(tools.length, 18);
 assert.ok(tools.every(t => t.ids.length >= 1));
 
+// Exercise the report formatter directly with two offline archive responses.
+const shared = { title: "Jane Doe in Exampletown", date: "1892-04-01" };
+const archives = [
+  { label: "Archive A", ids: [1] },
+  { label: "Archive B", ids: [2] },
+];
+const response = (id, results) => JSON.stringify({
+  jsonrpc: "2.0", id,
+  result: { content: [{ type: "text", text: JSON.stringify({ results }) }] },
+});
+const report = execFileSync(process.execPath, [path.join(dir, "format-report.js")], {
+  encoding: "utf8",
+  env: { ...process.env, QUERY: "Jane Doe", TOOLS_JSON: JSON.stringify(archives),
+    FORMAT: "text", EXACT: "0", TOP: "0" },
+  input: [
+    response(1, [
+      { ...shared, url: "https://a.example/1" },
+      { title: "Jane M Doe" },
+      { title: "Doe family register" },
+    ]),
+    response(2, [{ ...shared, url: "https://b.example/2" }]),
+  ].join("\n"),
+});
+assert.ok(report.includes("[Strong match] Jane Doe in Exampletown (1892-04-01)"));
+assert.ok(report.includes("[Possible match] Jane M Doe"));
+assert.ok(report.includes("[Loose match] Doe family register"));
+// The ranked summary counts one record, but both source citations survive.
+assert.ok(report.includes("Top 1 of 1 strong matches"));
+assert.ok(report.includes("(also in Archive A)"));
+assert.ok(report.includes("https://a.example/1"));
+assert.ok(report.includes("https://b.example/2"));
+
 // End-to-end mocked MCP: --preset all renders context/linkout sections,
 // excluded from totals; --pick via stdin; --list-sources.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sp-test-"));
